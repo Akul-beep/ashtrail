@@ -18,6 +18,7 @@ import { type Button, chamfer, drawButton, drawLogo, drawPanel, measure, text, w
 
 const RUN = 75
 const BEST_KEY = 'ashtrail.best'
+const BEST_COINS_KEY = 'ashtrail.bestCoins'
 const MUTE_KEY = 'ashtrail.muted'
 const DS = 0.95
 
@@ -94,9 +95,9 @@ export class AshtrailGame {
   private keys = new Set<string>()
   private ctrl: Ctrl = 'mouse'
   private best = 0
+  private bestCoins = 0
 
   private score = 0
-  private shownScore = 0
   private elapsed = 0
   private lives = 3
   private invuln = 0
@@ -128,6 +129,7 @@ export class AshtrailGame {
     if (!ctx) throw new Error('Canvas 2D unavailable')
     this.ctx = ctx
     this.best = Number(localStorage.getItem(BEST_KEY) || 0)
+    this.bestCoins = Number(localStorage.getItem(BEST_COINS_KEY) || 0)
     this.sfx.setMuted(localStorage.getItem(MUTE_KEY) === '1')
     this.resize()
   }
@@ -271,7 +273,6 @@ export class AshtrailGame {
     this.cd = 3
     this.lastTick = 4
     this.score = 0
-    this.shownScore = 0
     this.elapsed = 0
     this.lives = 3
     this.invuln = 0
@@ -296,8 +297,12 @@ export class AshtrailGame {
     this.pointer.down = false
     if (this.score > this.best) {
       this.best = this.score
-      this.newBest = this.score > 0
       localStorage.setItem(BEST_KEY, String(this.best))
+    }
+    if (this.coinsGot > this.bestCoins) {
+      this.bestCoins = this.coinsGot
+      this.newBest = this.coinsGot > 0
+      localStorage.setItem(BEST_COINS_KEY, String(this.bestCoins))
     }
     this.sfx.over()
   }
@@ -361,8 +366,6 @@ export class AshtrailGame {
     }
 
     if (this.mode === 'playing') this.updatePlay(dt)
-    if (this.mode === 'over') this.shownScore = Math.round(this.score * ease(this.modeT / 1.3))
-
     this.updateShots(dt)
     this.updateCoins(dt)
     this.updateParts(dt)
@@ -431,7 +434,7 @@ export class AshtrailGame {
       this.spawnLantern(p)
     }
     if (this.timers.coins <= 0) {
-      this.timers.coins = 6.4
+      this.timers.coins = 4.6
       this.spawnCoinLine(p)
     }
     if (this.timers.brute <= 0) {
@@ -569,10 +572,10 @@ export class AshtrailGame {
     const { w, h, s } = this
     const cy = rand(this.playTop() + 80 * s, h - 110 * s)
     const vx = -(145 + 40 * p) * s
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 10; i++) {
       this.coins.push({
-        x: w + 30 * s + i * 36 * s,
-        y: cy + Math.sin(i * 0.8) * 42 * s,
+        x: w + 30 * s + i * 34 * s,
+        y: cy + Math.sin(i * 0.7) * 34 * s,
         vx,
         vy: 0,
         spin: i * 0.6,
@@ -586,7 +589,7 @@ export class AshtrailGame {
     for (let i = 0; i < n; i++) {
       const a = rand(-Math.PI, 0)
       const sp = rand(110, 260) * this.s
-      this.coins.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, spin: rand(0, TAU), life: 11, r: 12 * this.s })
+      this.coins.push({ x, y, vx: Math.cos(a) * sp * 0.72, vy: Math.sin(a) * sp * 0.72, spin: rand(0, TAU), life: 13, r: 13 * this.s })
     }
   }
 
@@ -719,13 +722,13 @@ export class AshtrailGame {
       this.ring(e.x, e.y, C.teal, 50 * s)
       this.shake = Math.max(this.shake, 0.25)
       this.sfx.poof()
-      if (Math.random() < 0.4) this.dropCoins(e.x, e.y, 1)
+      if (Math.random() < 0.7) this.dropCoins(e.x, e.y, 1)
     } else if (e.kind === 'lantern') {
       this.stats.lanterns++
       this.shards(e.x, e.y, 14)
       this.spark(e.x, e.y, C.gold, 320 * s, 0, 18, TAU)
       this.ring(e.x, e.y, C.emberHot, 80 * s)
-      this.dropCoins(e.x, e.y, 4)
+      this.dropCoins(e.x, e.y, 6)
       this.shake = Math.max(this.shake, 0.45)
       this.freeze = 0.045
       this.sfx.burst()
@@ -736,7 +739,7 @@ export class AshtrailGame {
       this.spark(e.x, e.y, C.ember, 420 * s, 0, 34, TAU)
       this.ring(e.x, e.y, C.ember, 150 * s)
       this.ring(e.x, e.y, C.gold, 90 * s)
-      this.dropCoins(e.x, e.y, 8)
+      this.dropCoins(e.x, e.y, 10)
       this.shake = 1
       this.freeze = 0.09
       this.sfx.boom()
@@ -766,16 +769,16 @@ export class AshtrailGame {
       const dx = d.x - c.x
       const dy = d.y - c.y
       const dist = Math.hypot(dx, dy)
-      if (playing && dist < 168 * s) {
-        c.vx += (dx / dist) * 2600 * s * dt
-        c.vy += (dy / dist) * 2600 * s * dt
+      if (playing && dist < 230 * s) {
+        c.vx += (dx / dist) * 3200 * s * dt
+        c.vy += (dy / dist) * 3200 * s * dt
       } else {
         c.vx += (-150 * s - c.vx) * (1 - Math.exp(-1.5 * dt))
         c.vy *= Math.exp(-3 * dt)
       }
       c.x += c.vx * dt
       c.y += c.vy * dt
-      if (playing && dist < 36 * s) {
+      if (playing && dist < 46 * s) {
         c.life = 0
         this.coinsGot += 1
         const pts = 25 * this.mult
@@ -1073,7 +1076,7 @@ export class AshtrailGame {
     const bh = 64 * u
     this.button('play', 'PLAY', w / 2, h * 0.8, bw, bh, true)
 
-    const bestStr = this.best > 0 ? `BEST  ${this.best.toLocaleString()}` : 'NO RECORD YET — SET ONE'
+    const bestStr = this.bestCoins > 0 ? `BEST  ${this.bestCoins} COINS` : 'GOAL  200 COINS'
     text(ctx, bestStr, w / 2, h * 0.8 + bh + 32 * u, Math.max(12, 14 * u), {
       display: false,
       align: 'center',
@@ -1146,7 +1149,7 @@ export class AshtrailGame {
         icon: (x, y) => drawCoin(ctx, x, y, 13 * u, Math.sin(t * 1.5) * 0.9, t),
         title: 'EMBER COIN',
         tag: '+25',
-        desc: 'Fly near one to pull it in. Chain your kills to raise the multiplier up to x5.',
+        desc: 'Fly near one to pull it in. The stall goal is 200 coins.',
       },
     ]
 
@@ -1279,10 +1282,10 @@ export class AshtrailGame {
     const ctx = this.ctx
     const { w, u, t } = this
 
-    text(ctx, 'SCORE', 22 * u, 28 * u, Math.max(10, 12 * u), { display: false, color: C.ashLite, track: 4 * u })
-    const scoreStr = this.score.toLocaleString()
-    text(ctx, scoreStr, 22 * u, 64 * u, 34 * u, { color: C.bone, shadow: 4 * u })
-    const sw = measure(ctx, scoreStr, 34 * u)
+    text(ctx, 'COINS', 22 * u, 28 * u, Math.max(10, 12 * u), { display: false, color: C.gold, track: 4 * u })
+    const coinLabel = this.coinsGot >= 200 ? `${this.coinsGot}` : `${this.coinsGot} / 200`
+    text(ctx, coinLabel, 22 * u, 64 * u, 34 * u, { color: this.coinsGot >= 200 ? C.teal : C.gold, shadow: 4 * u })
+    const sw = measure(ctx, coinLabel, 34 * u)
 
     if (this.mult > 1) {
       const pulse = 1 + this.multPulse * 0.4
@@ -1311,8 +1314,11 @@ export class AshtrailGame {
       ctx.fillRect(bx, by + bht + 4 * u, cw, 3 * u)
     }
 
-    drawCoin(ctx, 32 * u, 90 * u, 10 * u, Math.sin(t * 1.5) * 0.9, t)
-    text(ctx, String(this.coinsGot), 50 * u, 97 * u, 19 * u, { color: C.gold, shadow: 3 * u })
+    text(ctx, `SCORE  ${this.score.toLocaleString()}`, 22 * u, 96 * u, Math.max(11, 13 * u), {
+      display: false,
+      color: C.ashLite,
+      track: 2 * u,
+    })
 
     const left = Math.max(0, RUN - this.elapsed)
     const danger = left < 10 && this.mode === 'playing'
@@ -1408,19 +1414,25 @@ export class AshtrailGame {
       color: this.overReason === 'time' ? C.teal : C.danger,
       track: 6 * u,
     })
-    text(ctx, rank, w / 2, py + 84 * u * k, Math.min(32 * u, (pw - 40) / rank.length / 0.82), {
+    text(ctx, this.coinsGot >= 200 ? 'GOAL REACHED' : 'SHORT OF 200', w / 2, py + 78 * u * k, Math.max(16, 22 * u * k), {
       align: 'center',
-      color: C.bone,
+      color: this.coinsGot >= 200 ? C.teal : C.bone,
       shadow: 3 * u,
     })
 
-    const sg = ctx.createLinearGradient(0, py + 110 * u * k, 0, py + 180 * u * k)
+    const sg = ctx.createLinearGradient(0, py + 100 * u * k, 0, py + 176 * u * k)
     sg.addColorStop(0, C.gold)
     sg.addColorStop(1, C.ember)
-    text(ctx, this.shownScore.toLocaleString(), w / 2, py + 176 * u * k, 66 * u * k, {
+    text(ctx, `${this.coinsGot}`, w / 2, py + 168 * u * k, 72 * u * k, {
       align: 'center',
       color: sg,
       shadow: 5 * u,
+    })
+    text(ctx, 'COINS', w / 2, py + 198 * u * k, Math.max(11, 13 * u), {
+      display: false,
+      align: 'center',
+      color: C.gold,
+      track: 4 * u,
     })
 
     if (this.newBest && this.modeT > 1.3) {
@@ -1437,11 +1449,11 @@ export class AshtrailGame {
       text(ctx, 'NEW BEST', 0, 1, 15 * u, { align: 'center', baseline: 'middle', color: C.emberHot })
       ctx.restore()
     } else {
-      text(ctx, `BEST ${this.best.toLocaleString()}`, w / 2, py + 206 * u * k, Math.max(11, 13 * u), {
+      text(ctx, `BEST ${this.bestCoins} COINS   ·   SCORE ${this.score.toLocaleString()}   ·   ${rank}`, w / 2, py + 222 * u * k, Math.max(10, 12 * u), {
         display: false,
         align: 'center',
         color: C.ash,
-        track: 3 * u,
+        track: 2 * u,
       })
     }
 
