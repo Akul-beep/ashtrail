@@ -31,10 +31,12 @@ npm run preview
 The briefing stays on screen until the player presses **Take Flight** (or Enter). It can be reopened any time from the pause menu during a run, or from the end screen.
 
 - Stall goal: **200 coins**. The HUD tracks coins against 200.
-- **Lantern-ward** +150, one hit, drops 6 coins
-- **Ash-wraith** +100, two hits, often drops a coin, costs a life on contact and 50 points if it escapes
-- **Ash brute** +600, shows up about every 20 seconds after the 36-second mark, drops 10 coins
-- **Ember coin** +25 each, pulled in when you fly close. Coin lines come often.
+- Hold fire and the dragon builds a **heavy breath** that punches through several targets.
+- **Lantern-ward** +150, one hit, drops 4 coins
+- **Ash-wraith** +100, two hits, sometimes drops a coin. Slip past one closely and it drops a coin. Costs a life on contact and 50 points if it escapes
+- **Ash brute** +600, shows up about every 18 seconds after the 34-second mark, drops 6 coins
+- **Ember coin** +25 each, pulled in when you fly close. Coin lines swap high and low. A coin tide rolls in about every 22 seconds.
+- A player who flies the coin lines and bursts lanterns can clear 200. Wandering usually will not.
 
 The high score is saved in the browser.
 

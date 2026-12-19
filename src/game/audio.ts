@@ -6,6 +6,7 @@ export class Sfx {
   private coinStreak = 0
   private lastCoin = 0
   muted = false
+  private bed: { stop: () => void } | null = null
 
   unlock() {
     if (!this.ac) {
@@ -28,6 +29,7 @@ export class Sfx {
   setMuted(m: boolean) {
     this.muted = m
     if (this.master) this.master.gain.value = m ? 0 : 0.55
+    if (m) this.stopBed()
   }
 
   private tone(freq: number, dur: number, type: OscillatorType, vol: number, slide?: number, delay = 0) {
@@ -111,5 +113,64 @@ export class Sfx {
   }
   over() {
     ;[392, 330, 262, 196].forEach((f, i) => this.tone(f, 0.24, 'triangle', 0.07, undefined, i * 0.12))
+  }
+
+  startBed() {
+    this.stopBed()
+    if (!this.ac || !this.master || this.muted) return
+    const ac = this.ac
+    const master = this.master
+    const g = ac.createGain()
+    g.gain.value = 0.07
+    g.connect(master)
+    const drone = ac.createOscillator()
+    const droneGain = ac.createGain()
+    drone.type = 'sine'
+    drone.frequency.value = 55
+    droneGain.gain.value = 0.55
+    drone.connect(droneGain)
+    droneGain.connect(g)
+    drone.start()
+    const fifth = ac.createOscillator()
+    const fifthGain = ac.createGain()
+    fifth.type = 'triangle'
+    fifth.frequency.value = 82.4
+    fifthGain.gain.value = 0.18
+    fifth.connect(fifthGain)
+    fifthGain.connect(g)
+    fifth.start()
+    const notes = [110, 130.8, 146.8, 164.8, 146.8, 130.8]
+    let step = 0
+    const tick = () => {
+      if (!this.bed) return
+      const t0 = ac.currentTime
+      const o = ac.createOscillator()
+      const ng = ac.createGain()
+      o.type = 'triangle'
+      o.frequency.value = notes[step % notes.length]
+      ng.gain.setValueAtTime(0.0001, t0)
+      ng.gain.linearRampToValueAtTime(0.7, t0 + 0.05)
+      ng.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.55)
+      o.connect(ng)
+      ng.connect(g)
+      o.start(t0)
+      o.stop(t0 + 0.58)
+      step++
+    }
+    tick()
+    const id = window.setInterval(tick, 640)
+    this.bed = {
+      stop: () => {
+        window.clearInterval(id)
+        drone.stop()
+        fifth.stop()
+        g.disconnect()
+      },
+    }
+  }
+
+  stopBed() {
+    this.bed?.stop()
+    this.bed = null
   }
 }

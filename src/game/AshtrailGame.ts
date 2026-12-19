@@ -39,8 +39,9 @@ type Enemy = {
   flash: number
   dash: boolean
   dashed: boolean
+  grazed: boolean
 }
-type Shot = { x: number; y: number; vx: number; vy: number; life: number; trail: V[] }
+type Shot = { x: number; y: number; vx: number; vy: number; life: number; trail: V[]; pierce: number }
 type Coin = { x: number; y: number; vx: number; vy: number; spin: number; life: number; r: number }
 type Part = {
   kind: 'spark' | 'smoke' | 'shard' | 'ring'
@@ -116,6 +117,13 @@ export class AshtrailGame {
   private timers = { wraith: 0, lantern: 0, coins: 0, brute: 0 }
   private d = { x: 0, y: 0, tilt: 0, flap: 0, fire: 0, cool: 0 }
   private titleFire = 1.2
+  private breath = 0
+  private tideAt = 22
+  private tideBanner = 0
+  private goalBanner = 0
+  private goalHit = false
+  private coinPulse = 0
+  private lineFlip = 1
 
   private shots: Shot[] = []
   private enemies: Enemy[] = []
@@ -170,7 +178,10 @@ export class AshtrailGame {
   }
 
   pause() {
-    if (this.mode === 'playing' || this.mode === 'countdown') this.paused = true
+    if (this.mode === 'playing' || this.mode === 'countdown') {
+      this.paused = true
+      this.sfx.stopBed()
+    }
     this.keys.clear()
     this.pointer.down = false
   }
@@ -241,6 +252,7 @@ export class AshtrailGame {
       this.sfx.setMuted(!this.sfx.muted)
       localStorage.setItem(MUTE_KEY, this.sfx.muted ? '1' : '0')
       this.sfx.click()
+      if (!this.sfx.muted && this.mode === 'playing' && !this.paused) this.sfx.startBed()
       return
     }
     this.sfx.click()
@@ -249,10 +261,12 @@ export class AshtrailGame {
       this.helpOpen = false
       this.keys.clear()
       this.pointer.down = false
+      this.sfx.stopBed()
     }
     if (id === 'resume') {
       this.paused = false
       this.helpOpen = false
+      if (this.mode === 'playing') this.sfx.startBed()
     }
     if (id === 'help') this.helpOpen = true
     if (id === 'play' || id === 'howto') this.setMode('howto')
@@ -282,7 +296,15 @@ export class AshtrailGame {
     this.bestMult = 1
     this.coinsGot = 0
     this.stats = { lanterns: 0, wraiths: 0, brutes: 0 }
-    this.timers = { wraith: 1.1, lantern: 1.4, coins: 2.4, brute: 36 }
+    this.timers = { wraith: 1.1, lantern: 1.4, coins: 2.2, brute: 34 }
+    this.breath = 0
+    this.tideAt = 22
+    this.tideBanner = 0
+    this.goalBanner = 0
+    this.goalHit = false
+    this.coinPulse = 0
+    this.lineFlip = 1
+    this.sfx.startBed()
     this.shots = []
     this.enemies = []
     this.coins = []
@@ -304,6 +326,7 @@ export class AshtrailGame {
       this.newBest = this.coinsGot > 0
       localStorage.setItem(BEST_COINS_KEY, String(this.bestCoins))
     }
+    this.sfx.stopBed()
     this.sfx.over()
   }
 
@@ -426,20 +449,35 @@ export class AshtrailGame {
     this.timers.coins -= dt
     this.timers.brute -= dt
     if (this.timers.wraith <= 0) {
-      this.timers.wraith = 1.7 - p * 0.55
+      this.timers.wraith = 1.52 - p * 0.48
       this.spawnWraiths(p)
     }
     if (this.timers.lantern <= 0) {
-      this.timers.lantern = 2.05 - p * 0.45
+      this.timers.lantern = 2.7 - p * 0.35
       this.spawnLantern(p)
     }
     if (this.timers.coins <= 0) {
-      this.timers.coins = 4.6
+      this.timers.coins = this.elapsed > 55 ? 4.3 : 5.4
       this.spawnCoinLine(p)
     }
     if (this.timers.brute <= 0) {
-      this.timers.brute = 20
+      this.timers.brute = 18
       this.spawnBrute()
+    }
+    if (this.elapsed >= this.tideAt && this.tideAt < RUN - 4) {
+      this.spawnTide()
+      this.tideAt += 22
+      this.tideBanner = 1.6
+      this.sfx.combo()
+    }
+    this.tideBanner = Math.max(0, this.tideBanner - dt)
+    this.goalBanner = Math.max(0, this.goalBanner - dt)
+    this.coinPulse = Math.max(0, this.coinPulse - dt)
+
+    this.breath = firing ? this.breath + dt : Math.max(0, this.breath - dt * 1.6)
+    if (firing && this.breath >= 1.15) {
+      this.breath = 0
+      this.shootHeavy()
     }
 
     this.updateEnemies(dt)
@@ -500,17 +538,48 @@ export class AshtrailGame {
       vy: Math.sin(ang) * sp,
       life: 1.2,
       trail: [],
+      pierce: 1,
     })
     this.d.fire = 1
     for (let i = 0; i < 3; i++) this.spark(m.x, m.y, C.emberHot, 160 * s, ang, 0.6)
     if (sound) this.sfx.fire()
   }
 
+  private shootHeavy() {
+    const s = this.s
+    const m = this.mouth(1)
+    let ang = 0
+    if (this.ctrl === 'mouse') {
+      ang = clamp(Math.atan2(this.pointer.y - m.y, Math.max(40 * s, this.pointer.x - m.x)), -0.7, 0.7)
+    } else {
+      let best: Enemy | null = null
+      for (const e of this.enemies) {
+        if (e.x < m.x + 20 * s) continue
+        if (!best || e.x < best.x) best = e
+      }
+      if (best) ang = clamp(Math.atan2(best.y - m.y, best.x - m.x), -0.55, 0.55)
+    }
+    const sp = 820 * s
+    this.shots.push({
+      x: m.x,
+      y: m.y,
+      vx: Math.cos(ang) * sp,
+      vy: Math.sin(ang) * sp,
+      life: 1.35,
+      trail: [],
+      pierce: 4,
+    })
+    this.d.fire = 1
+    this.shake = Math.max(this.shake, 0.35)
+    for (let i = 0; i < 8; i++) this.spark(m.x, m.y, C.gold, 240 * s, ang, 0.8)
+    this.sfx.burst()
+  }
+
   private spawnWraiths(p: number) {
     const { w, h, s } = this
     const top = this.playTop() + 30 * s
     const bottom = h - 60 * s
-    const n = p > 0.55 && Math.random() < 0.2 ? 2 : 1
+    const n = p > 0.62 && Math.random() < 0.28 ? 2 : 1
     const cy = rand(top + 40 * s, bottom - 40 * s)
     for (let i = 0; i < n; i++) {
       this.enemies.push({
@@ -524,8 +593,9 @@ export class AshtrailGame {
         r: 22 * s,
         ph: rand(0, TAU),
         flash: 0,
-        dash: p > 0.58 && Math.random() < 0.14,
+        dash: p > 0.48 && Math.random() < (p > 0.72 ? 0.32 : 0.16),
         dashed: false,
+        grazed: false,
       })
     }
   }
@@ -546,6 +616,7 @@ export class AshtrailGame {
       flash: 0,
       dash: false,
       dashed: false,
+      grazed: false,
     })
   }
 
@@ -564,18 +635,54 @@ export class AshtrailGame {
       flash: 0,
       dash: false,
       dashed: false,
+      grazed: false,
     })
-    this.pop(w - 150 * this.u, this.playTop() + 30 * this.u, 'ASH BRUTE!', C.danger, 22)
+    this.pop(w - 150 * this.u, this.playTop() + 30 * this.u, 'ASH BRUTE', C.danger, 22)
+  }
+
+  private spawnTide() {
+    const { w, h, s } = this
+    const cy = rand(this.playTop() + 90 * s, h - 120 * s)
+    for (let i = 0; i < 10; i++) {
+      this.coins.push({
+        x: w + 20 * s + i * 34 * s,
+        y: cy + Math.sin(i * 0.55) * 78 * s,
+        vx: -150 * s,
+        vy: 0,
+        spin: i * 0.5,
+        life: 12,
+        r: 12 * s,
+      })
+    }
+    const top = this.playTop() + 36 * s
+    this.enemies.push({
+      kind: 'wraith',
+      x: w + 80 * s,
+      y: clamp(cy + (cy > h * 0.5 ? -110 : 110) * s, top, h - 70 * s),
+      vx: -150 * s,
+      vy: 0,
+      hp: 2,
+      maxHp: 2,
+      r: 22 * s,
+      ph: rand(0, TAU),
+      flash: 0,
+      dash: false,
+      dashed: false,
+      grazed: false,
+    })
   }
 
   private spawnCoinLine(p: number) {
     const { w, h, s } = this
-    const cy = rand(this.playTop() + 80 * s, h - 110 * s)
+    const top = this.playTop() + 90 * s
+    const bot = h - 120 * s
+    this.lineFlip *= -1
+    const cy = this.lineFlip > 0 ? rand(top, (top + bot) * 0.48) : rand((top + bot) * 0.52, bot)
     const vx = -(145 + 40 * p) * s
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 7; i++) {
       this.coins.push({
-        x: w + 30 * s + i * 34 * s,
-        y: cy + Math.sin(i * 0.7) * 34 * s,
+        x: w + 30 * s + i * 38 * s,
+        y: cy + Math.sin(i * 0.85) * 52 * s,
         vx,
         vy: 0,
         spin: i * 0.6,
@@ -639,6 +746,14 @@ export class AshtrailGame {
             }
             this.hurt()
           }
+        } else if (e.kind === 'wraith' && !e.grazed && e.hp > 0) {
+          const gap = Math.hypot(e.x - d.x, e.y - d.y)
+          if (gap < e.r + 62 * s) {
+            e.grazed = true
+            this.takeCoin(e.x, e.y)
+            this.pop(e.x, e.y - 28 * s, 'GRAZE', C.teal, 16)
+            this.spark(e.x, e.y, C.teal, 180 * s, 0, 8, TAU)
+          }
         }
       }
 
@@ -683,9 +798,11 @@ export class AshtrailGame {
       if (this.mode !== 'playing') continue
       for (const e of this.enemies) {
         if (e.hp <= 0 || f.life <= 0) continue
-        if (Math.hypot(f.x - e.x, f.y - e.y) < e.r + 8 * s) {
-          f.life = 0
-          e.hp -= 1
+        if (Math.hypot(f.x - e.x, f.y - e.y) < e.r + (f.pierce > 1 ? 16 : 8) * s) {
+          f.pierce -= 1
+          if (f.pierce <= 0) f.life = 0
+          else f.x += 18 * s
+          e.hp -= f.pierce > 0 || f.life > 0 ? 2 : 1
           e.flash = 1
           e.x += 8 * s
           this.spark(f.x, f.y, C.emberHot, 260 * s, Math.atan2(f.vy, f.vx) + Math.PI, 7)
@@ -722,13 +839,13 @@ export class AshtrailGame {
       this.ring(e.x, e.y, C.teal, 50 * s)
       this.shake = Math.max(this.shake, 0.25)
       this.sfx.poof()
-      if (Math.random() < 0.7) this.dropCoins(e.x, e.y, 1)
+      if (Math.random() < 0.35) this.dropCoins(e.x, e.y, 1)
     } else if (e.kind === 'lantern') {
       this.stats.lanterns++
       this.shards(e.x, e.y, 14)
       this.spark(e.x, e.y, C.gold, 320 * s, 0, 18, TAU)
       this.ring(e.x, e.y, C.emberHot, 80 * s)
-      this.dropCoins(e.x, e.y, 6)
+      this.dropCoins(e.x, e.y, 4)
       this.shake = Math.max(this.shake, 0.45)
       this.freeze = 0.045
       this.sfx.burst()
@@ -739,7 +856,7 @@ export class AshtrailGame {
       this.spark(e.x, e.y, C.ember, 420 * s, 0, 34, TAU)
       this.ring(e.x, e.y, C.ember, 150 * s)
       this.ring(e.x, e.y, C.gold, 90 * s)
-      this.dropCoins(e.x, e.y, 10)
+      this.dropCoins(e.x, e.y, 6)
       this.shake = 1
       this.freeze = 0.09
       this.sfx.boom()
@@ -769,26 +886,36 @@ export class AshtrailGame {
       const dx = d.x - c.x
       const dy = d.y - c.y
       const dist = Math.hypot(dx, dy)
-      if (playing && dist < 230 * s) {
-        c.vx += (dx / dist) * 3200 * s * dt
-        c.vy += (dy / dist) * 3200 * s * dt
+      if (playing && dist < 122 * s) {
+        c.vx += (dx / dist) * 2100 * s * dt
+        c.vy += (dy / dist) * 2100 * s * dt
       } else {
         c.vx += (-150 * s - c.vx) * (1 - Math.exp(-1.5 * dt))
         c.vy *= Math.exp(-3 * dt)
       }
       c.x += c.vx * dt
       c.y += c.vy * dt
-      if (playing && dist < 46 * s) {
+      if (playing && dist < 34 * s) {
         c.life = 0
-        this.coinsGot += 1
-        const pts = 25 * this.mult
-        this.score += pts
-        this.pop(c.x, c.y - 10 * s, `+${pts}`, C.gold, 14)
-        this.spark(c.x, c.y, C.gold, 140 * s, 0, 6, TAU)
-        this.sfx.coin()
+        this.takeCoin(c.x, c.y)
       }
     }
     this.coins = this.coins.filter((c) => c.life > 0 && c.x > -40)
+  }
+
+  private takeCoin(x: number, y: number) {
+    this.coinsGot += 1
+    const pts = 25 * this.mult
+    this.score += pts
+    this.pop(x, y - 10 * this.s, `+${pts}`, C.gold, 14)
+    this.spark(x, y, C.gold, 140 * this.s, 0, 6, TAU)
+    this.sfx.coin()
+    this.coinPulse = 0.18
+    if (!this.goalHit && this.coinsGot >= 200) {
+      this.goalHit = true
+      this.goalBanner = 2.2
+      this.sfx.combo()
+    }
   }
 
   /* ───────── particles ───────── */
@@ -949,7 +1076,7 @@ export class AshtrailGame {
       }
     }
 
-    for (const f of this.shots) drawFireball(ctx, f.x, f.y, f.vx, f.vy, f.trail, s, t)
+    for (const f of this.shots) drawFireball(ctx, f.x, f.y, f.vx, f.vy, f.trail, f.pierce > 1 ? s * 1.65 : s, t)
 
     const showDragon = this.mode !== 'over' || this.overReason === 'time'
     if (showDragon) {
@@ -1021,7 +1148,7 @@ export class AshtrailGame {
       const grow = 1 + Math.max(0, (q.life - (q.max - 0.12)) / 0.12) * 0.5
       const fs = q.size * this.u * grow
       ctx.font = `${fs}px ${FONT_D}`
-      const half = ctx.measureText(q.text).width / 2 + fs * 0.6
+      const half = ctx.measureText(q.text).width / 2 + fs * 1.1
       const px = clamp(q.x, half, this.w - half)
       ctx.save()
       ctx.globalAlpha = a
@@ -1085,11 +1212,6 @@ export class AshtrailGame {
       shadow: 2,
     })
 
-    text(ctx, 'AI CLUB  ·  STALL CABINET 01', 22 * u, h - 20 * u, Math.max(10, 12 * u), {
-      display: false,
-      color: C.ash,
-      track: 3 * u,
-    })
     if (h > w * 1.1) {
       text(ctx, 'ROTATE YOUR PHONE FOR THE BEST VIEW', w / 2, h * 0.68, Math.max(11, 12 * u), {
         display: false,
@@ -1130,8 +1252,8 @@ export class AshtrailGame {
         title: 'BREATHE FIRE',
         desc:
           this.ctrl === 'touch'
-            ? 'Keep touching to breathe fire. It locks onto targets ahead.'
-            : 'Hold the mouse button or Space. Fire flies toward your cursor.',
+            ? 'Keep touching to breathe fire. Hold long enough and a heavy breath punches through.'
+            : 'Hold click or Space. Keep holding and the dragon looses a heavy breath.',
       },
       {
         icon: (x, y) => drawLantern(ctx, x, y - 2 * u, 0.62 * u, t, 0),
@@ -1143,13 +1265,13 @@ export class AshtrailGame {
         icon: (x, y) => drawWraith(ctx, x, y + 2 * u, 0.62 * u, t, 0),
         title: 'ASH-WRAITH',
         tag: '+100',
-        desc: 'Two hits to burn. Don\u2019t let one touch you, and don\u2019t let one slip past.',
+        desc: 'Two hits to burn. Slip past one closely and it drops a coin.',
       },
       {
         icon: (x, y) => drawCoin(ctx, x, y, 13 * u, Math.sin(t * 1.5) * 0.9, t),
         title: 'EMBER COIN',
         tag: '+25',
-        desc: 'Fly near one to pull it in. The stall goal is 200 coins.',
+        desc: 'Fly through them. Two hundred is a strong run.',
       },
     ]
 
@@ -1175,7 +1297,7 @@ export class AshtrailGame {
     ctx.translate(0, (1 - appear) * 24 * u)
     drawPanel(ctx, px, py, pw, ph, u)
 
-    text(ctx, 'BRIEFING', px + pad, py + 34 * u * k, Math.max(11, 12 * u), {
+    text(ctx, 'BEFORE YOU FLY', px + pad, py + 34 * u * k, Math.max(11, 12 * u), {
       display: false,
       color: C.teal,
       track: 5 * u,
@@ -1284,8 +1406,9 @@ export class AshtrailGame {
 
     text(ctx, 'COINS', 22 * u, 28 * u, Math.max(10, 12 * u), { display: false, color: C.gold, track: 4 * u })
     const coinLabel = this.coinsGot >= 200 ? `${this.coinsGot}` : `${this.coinsGot} / 200`
-    text(ctx, coinLabel, 22 * u, 64 * u, 34 * u, { color: this.coinsGot >= 200 ? C.teal : C.gold, shadow: 4 * u })
-    const sw = measure(ctx, coinLabel, 34 * u)
+    const coinSize = 34 * u * (1 + this.coinPulse * 0.7)
+    text(ctx, coinLabel, 22 * u, 64 * u, coinSize, { color: this.coinsGot >= 200 ? C.teal : C.gold, shadow: 4 * u })
+    const sw = measure(ctx, coinLabel, coinSize)
 
     if (this.mult > 1) {
       const pulse = 1 + this.multPulse * 0.4
@@ -1372,6 +1495,31 @@ export class AshtrailGame {
         track: 3 * u,
         shadow: 2,
       })
+      ctx.restore()
+    }
+
+    if (this.mode === 'playing' && this.breath > 0.15) {
+      const bw = 92 * u
+      const bx = this.d.x - bw / 2
+      const by = this.d.y + 42 * this.s
+      chamfer(ctx, bx, by, bw, 8 * u, 3 * u)
+      ctx.fillStyle = 'rgba(10,8,7,0.78)'
+      ctx.fill()
+      chamfer(ctx, bx + 2, by + 2, Math.max(0, (bw - 4) * clamp(this.breath / 1.15, 0, 1)), 4 * u, 2 * u)
+      ctx.fillStyle = this.breath > 0.85 ? C.gold : C.ember
+      ctx.fill()
+    }
+
+    if (this.tideBanner > 0) {
+      ctx.save()
+      ctx.globalAlpha = clamp(this.tideBanner / 0.4, 0, 1)
+      text(ctx, 'COIN TIDE', w / 2, this.h * 0.28, 28 * u, { align: 'center', color: C.gold, shadow: 4 * u })
+      ctx.restore()
+    }
+    if (this.goalBanner > 0) {
+      ctx.save()
+      ctx.globalAlpha = clamp(this.goalBanner / 0.45, 0, 1)
+      text(ctx, '200 COINS', w / 2, this.h * 0.34, 36 * u, { align: 'center', color: C.teal, shadow: 5 * u })
       ctx.restore()
     }
 
