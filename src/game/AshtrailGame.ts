@@ -281,7 +281,7 @@ export class AshtrailGame {
     this.bestMult = 1
     this.coinsGot = 0
     this.stats = { lanterns: 0, wraiths: 0, brutes: 0 }
-    this.timers = { wraith: 0.6, lantern: 1.8, coins: 3, brute: 28 }
+    this.timers = { wraith: 1.1, lantern: 1.4, coins: 2.4, brute: 36 }
     this.shots = []
     this.enemies = []
     this.coins = []
@@ -307,7 +307,7 @@ export class AshtrailGame {
   }
 
   private scrollSpeed() {
-    if (this.mode === 'playing') return (230 + (this.elapsed / RUN) * 140) * this.s
+    if (this.mode === 'playing') return (200 + (this.elapsed / RUN) * 100) * this.s
     if (this.mode === 'countdown') return 200 * this.s
     return 80 * this.s
   }
@@ -423,19 +423,19 @@ export class AshtrailGame {
     this.timers.coins -= dt
     this.timers.brute -= dt
     if (this.timers.wraith <= 0) {
-      this.timers.wraith = 1.15 - p * 0.72
+      this.timers.wraith = 1.7 - p * 0.55
       this.spawnWraiths(p)
     }
     if (this.timers.lantern <= 0) {
-      this.timers.lantern = 2.4 - p * 0.9
+      this.timers.lantern = 2.05 - p * 0.45
       this.spawnLantern(p)
     }
     if (this.timers.coins <= 0) {
-      this.timers.coins = 7
+      this.timers.coins = 6.4
       this.spawnCoinLine(p)
     }
     if (this.timers.brute <= 0) {
-      this.timers.brute = 14
+      this.timers.brute = 20
       this.spawnBrute()
     }
 
@@ -507,21 +507,21 @@ export class AshtrailGame {
     const { w, h, s } = this
     const top = this.playTop() + 30 * s
     const bottom = h - 60 * s
-    const n = p > 0.6 && Math.random() < 0.22 ? 3 : p > 0.3 && Math.random() < 0.32 ? 2 : 1
+    const n = p > 0.55 && Math.random() < 0.2 ? 2 : 1
     const cy = rand(top + 40 * s, bottom - 40 * s)
     for (let i = 0; i < n; i++) {
       this.enemies.push({
         kind: 'wraith',
         x: w + 50 * s + i * 46 * s,
         y: clamp(cy + (i - (n - 1) / 2) * 56 * s, top, bottom),
-        vx: -(150 + 140 * p) * s * rand(0.85, 1.15),
+        vx: -(118 + 88 * p) * s * rand(0.88, 1.1),
         vy: 0,
         hp: 2,
         maxHp: 2,
         r: 22 * s,
         ph: rand(0, TAU),
         flash: 0,
-        dash: p > 0.42 && Math.random() < 0.28,
+        dash: p > 0.58 && Math.random() < 0.14,
         dashed: false,
       })
     }
@@ -534,7 +534,7 @@ export class AshtrailGame {
       kind: 'lantern',
       x: w + 50 * s,
       y: rand(top, top + (h - top) * 0.55),
-      vx: -(95 + 60 * p) * s,
+      vx: -(88 + 46 * p) * s,
       vy: 0,
       hp: 1,
       maxHp: 1,
@@ -552,10 +552,10 @@ export class AshtrailGame {
       kind: 'brute',
       x: w + 90 * s,
       y: rand(this.playTop() + 90 * s, h - 110 * s),
-      vx: -85 * s,
+      vx: -72 * s,
       vy: 0,
-      hp: 8,
-      maxHp: 8,
+      hp: 6,
+      maxHp: 6,
       r: 46 * s,
       ph: 0,
       flash: 0,
@@ -568,16 +568,16 @@ export class AshtrailGame {
   private spawnCoinLine(p: number) {
     const { w, h, s } = this
     const cy = rand(this.playTop() + 80 * s, h - 110 * s)
-    const vx = -(170 + 60 * p) * s
+    const vx = -(145 + 40 * p) * s
     for (let i = 0; i < 8; i++) {
       this.coins.push({
-        x: w + 30 * s + i * 38 * s,
-        y: cy + Math.sin(i * 0.8) * 52 * s,
+        x: w + 30 * s + i * 36 * s,
+        y: cy + Math.sin(i * 0.8) * 42 * s,
         vx,
         vy: 0,
         spin: i * 0.6,
-        life: 12,
-        r: 11 * s,
+        life: 14,
+        r: 12 * s,
       })
     }
   }
@@ -586,7 +586,7 @@ export class AshtrailGame {
     for (let i = 0; i < n; i++) {
       const a = rand(-Math.PI, 0)
       const sp = rand(110, 260) * this.s
-      this.coins.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, spin: rand(0, TAU), life: 9, r: 11 * this.s })
+      this.coins.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, spin: rand(0, TAU), life: 11, r: 12 * this.s })
     }
   }
 
@@ -597,11 +597,11 @@ export class AshtrailGame {
       e.ph += dt
       e.flash = Math.max(0, e.flash - dt * 6)
       if (e.kind === 'wraith') {
-        e.vy += Math.sign(d.y - e.y) * 70 * s * dt
-        e.vy = clamp(e.vy, -90 * s, 90 * s)
+        e.vy += Math.sign(d.y - e.y) * 48 * s * dt
+        e.vy = clamp(e.vy, -68 * s, 68 * s)
         if (e.dash && !e.dashed && e.x < w * 0.62) {
           e.dashed = true
-          e.vx *= 2.1
+          e.vx *= 1.7
           this.spark(e.x, e.y, C.ember, 120 * s, Math.PI, 3)
         }
         e.x += e.vx * dt
@@ -719,7 +719,7 @@ export class AshtrailGame {
       this.ring(e.x, e.y, C.teal, 50 * s)
       this.shake = Math.max(this.shake, 0.25)
       this.sfx.poof()
-      if (Math.random() < 0.35) this.dropCoins(e.x, e.y, 1)
+      if (Math.random() < 0.4) this.dropCoins(e.x, e.y, 1)
     } else if (e.kind === 'lantern') {
       this.stats.lanterns++
       this.shards(e.x, e.y, 14)
@@ -736,7 +736,7 @@ export class AshtrailGame {
       this.spark(e.x, e.y, C.ember, 420 * s, 0, 34, TAU)
       this.ring(e.x, e.y, C.ember, 150 * s)
       this.ring(e.x, e.y, C.gold, 90 * s)
-      this.dropCoins(e.x, e.y, 9)
+      this.dropCoins(e.x, e.y, 8)
       this.shake = 1
       this.freeze = 0.09
       this.sfx.boom()
@@ -766,7 +766,7 @@ export class AshtrailGame {
       const dx = d.x - c.x
       const dy = d.y - c.y
       const dist = Math.hypot(dx, dy)
-      if (playing && dist < 150 * s) {
+      if (playing && dist < 168 * s) {
         c.vx += (dx / dist) * 2600 * s * dt
         c.vy += (dy / dist) * 2600 * s * dt
       } else {
@@ -775,7 +775,7 @@ export class AshtrailGame {
       }
       c.x += c.vx * dt
       c.y += c.vy * dt
-      if (playing && dist < 34 * s) {
+      if (playing && dist < 36 * s) {
         c.life = 0
         this.coinsGot += 1
         const pts = 25 * this.mult

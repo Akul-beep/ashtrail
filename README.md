@@ -30,10 +30,11 @@ npm run preview
 
 The briefing stays on screen until the player presses **Take Flight** (or Enter). It can be reopened any time from the pause menu during a run, or from the end screen.
 
-- **Lantern-ward** +150, one hit, drops coins
+- **Lantern-ward** +150, one hit, drops 4 coins
 - **Ash-wraith** +100, two hits, costs a life on contact and 50 points if it escapes
-- **Ash brute** +600, shows up every ~14 seconds after the 28-second mark
+- **Ash brute** +600, shows up about every 20 seconds after the 36-second mark, drops 8 coins
 - **Ember coin** +25 each, pulled in when you fly close
+- Stall goal: 200 coins. A run that collects lantern drops and coin lines can reach it; ignoring coins usually will not.
 
 The high score is saved in the browser.
 
